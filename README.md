@@ -9,6 +9,13 @@ default harness every subagent runs on whatever model the parent is using. Runni
 `systematic-debugging` on a big model and `writing-good-tests` on a cheap one is the
 obvious thing to want, and there is no first-class way to get it.
 
+> **Developing or debugging this plugin?** The host contract (preset declaration rows,
+> events, services, the `delegate_skill` tool) is defined by the official DeepSeek
+> Harness documentation. A complete offline Chinese mirror lives at
+> [`../docs/official/README.md`](../docs/official/README.md) (with a task-oriented
+> navigation table); the online version is at
+> <https://deepseek-harness.github.io/deepseek-harness/>.
+
 ## What you get
 
 | | |
