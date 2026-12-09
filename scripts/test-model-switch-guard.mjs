@@ -95,12 +95,14 @@ function fakeCtx({ inner, agent, signal } = {}) {
   return { ctx, hooks, warnings, appends, agent, signal, inner }
 }
 
-function fakeAgent(selection) {
+function fakeAgent(selection, previousConfig) {
   const appended = []
   return {
     model: { current: () => selection },
     session: {
-      requestHeader: () => ({ config: { provider: 'old-provider', model: 'old-model', maxTokens: 4096 } }),
+      requestHeader: () => ({
+        config: previousConfig ?? { provider: 'old-provider', model: 'old-model', maxTokens: 4096 },
+      }),
       append: (type, data, options) => appended.push({ type, data, options }),
     },
     appended,
@@ -222,6 +224,57 @@ await test('MODEL_SWITCH_COMPACTION_FAILED warns, appends a visible notice, retu
     'notice has no text content')
   assert(notice.data?.source?.kind === 'model-selection', 'notice source.kind is not model-selection')
   assert(/压缩|切换/.test(notice.data.content[0].text), 'notice text is not the compaction warning')
+})
+
+// ── FROZEN BY STEP PREPARATION ──────────────────────────────────────────────
+// The host loop freezes provider / model / reasoningEffort at step preparation
+// and fails the whole turn when an `agent/request` listener proposes another
+// value. The fallback must therefore match the selection on all three.
+
+await test('fallbackConfig matches the selection on provider/model/reasoningEffort', () => {
+  assert(mod !== null, 'module did not import')
+  const cases = [
+    { label: 'previous effort, selection without one', previous: { reasoningEffort: 'high' }, selection: {}, expected: undefined },
+    { label: 'previous effort, different selection effort', previous: { reasoningEffort: 'high' }, selection: { reasoningEffort: 'low' }, expected: 'low' },
+    { label: 'no effort on either side', previous: {}, selection: {}, expected: undefined },
+    { label: 'same effort on both sides', previous: { reasoningEffort: 'low' }, selection: { reasoningEffort: 'low' }, expected: 'low' },
+    { label: 'selection carries an explicit undefined', previous: { reasoningEffort: 'high' }, selection: { reasoningEffort: undefined }, expected: undefined },
+  ]
+  for (const { label, previous, selection, expected } of cases) {
+    const agent = fakeAgent(
+      { provider: 'new-provider', model: 'new-model', ...selection },
+      { provider: 'old-provider', model: 'old-model', maxTokens: 4096, ...previous },
+    )
+    const result = mod.fallbackConfig(agent)
+    assert(result?.provider === 'new-provider' && result?.model === 'new-model',
+      `${label}: route is not the selection's — ${JSON.stringify(result)}`)
+    assert(result?.reasoningEffort === expected,
+      `${label}: reasoningEffort is ${JSON.stringify(result?.reasoningEffort)}, expected ${JSON.stringify(expected)} — ${JSON.stringify(result)}`)
+    assert(result?.maxTokens === 4096,
+      `${label}: the other controls must still carry over — ${JSON.stringify(result)}`)
+  }
+})
+
+await test('a failed switch to a selection without effort does not inherit the previous header effort', async () => {
+  assert(mod !== null, 'module did not import')
+  const selection = { provider: 'new-provider', model: 'new-model' }
+  const agent = fakeAgent(selection, {
+    provider: 'old-provider', model: 'old-model', maxTokens: 4096, reasoningEffort: 'high',
+  })
+  const { ctx, hooks } = fakeCtx()
+  mod.apply(ctx)
+  const failure = Object.assign(
+    new Error('Cannot switch to new-provider/new-model: context compaction failed: no adapter registered'),
+    { code: 'MODEL_SWITCH_COMPACTION_FAILED' },
+  )
+  const result = await runHook(hooks[0].listener, { agent, inner: async () => { throw failure } })
+  // The loop fails the whole turn when the proposal's effort differs from the selection's.
+  assert(result?.reasoningEffort === selection.reasoningEffort,
+    `previous header effort leaked into the new selection: ${JSON.stringify(result)}`)
+  assert(!('reasoningEffort' in result),
+    `the proposal must not carry a reasoningEffort key: ${JSON.stringify(result)}`)
+  assert(result?.provider === selection.provider && result?.model === selection.model,
+    `fallback route is not the selection's: ${JSON.stringify(result)}`)
 })
 
 await test('other errors are rethrown unchanged, with no notice', async () => {

@@ -79,7 +79,8 @@ guard.apply(guardCtx)
 const agent = {
   model: { current: () => ({ provider: 'new', model: 'model' }) },
   session: {
-    requestHeader: () => ({ config: { provider: 'old', model: 'old', maxTokens: 4096 } }),
+    // An explicit effort on the previous header must not reach the new selection.
+    requestHeader: () => ({ config: { provider: 'old', model: 'old', maxTokens: 4096, reasoningEffort: 'high' } }),
     append: (...args) => order.push(`append:${args[0]}`),
   },
 }
@@ -94,6 +95,8 @@ function check(condition, message) { if (!condition) failures.push(message) }
 
 check(order.includes('compaction-enter'), 'host compaction hook never ran (scope filter or ordering is wrong)')
 check(config?.provider === 'new' && config?.model === 'model', 'switch did not proceed — guard is not outermost')
+check(config?.reasoningEffort === undefined,
+  `previous header effort leaked into the new selection: ${JSON.stringify(config)}`)
 check(order.includes('append:user/message'), 'no visible notice was appended')
 check(warnings.length === 1, `expected one warning, got ${warnings.length}`)
 
