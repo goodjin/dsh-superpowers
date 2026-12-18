@@ -128,6 +128,63 @@ await test('apply() 只注册设置分区，不再占输入框左边', () => {
   assert(!registered.includes('conversation.input.left'), '仍注册了左边的模型名')
 })
 
+await test('子会话锁按钮不会同值写 disabled 触发观察器循环', () => {
+  const { exports, sandbox } = loadBundle()
+  let observerCallback
+  let mutations = 0
+  let disabled = false
+  const attrs = new Map([['aria-haspopup', 'menu']])
+  const notify = () => {
+    mutations += 1
+    if (mutations > 20) throw new Error('MutationObserver 自我触发循环')
+    if (observerCallback) observerCallback()
+  }
+  const button = {
+    get disabled() { return disabled },
+    set disabled(value) {
+      disabled = value
+      if (value) attrs.set('disabled', '')
+      else attrs.delete('disabled')
+      // 浏览器的 reflected boolean 属性设置每次都写属性，对应一条变更记录。
+      notify()
+    },
+    get title() { return attrs.get('title') ?? '' },
+    set title(value) { attrs.set('title', String(value)) },
+    hasAttribute(name) { return attrs.has(name) },
+    getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null },
+    setAttribute(name, value) {
+      attrs.set(name, String(value))
+      if (name === 'disabled') {
+        disabled = true
+        notify()
+      }
+    },
+    removeAttribute(name) { attrs.delete(name) },
+  }
+  const sessionNode = { getAttribute: (name) => (name === 'data-conversation-session' ? 'child-1' : null) }
+  const seat = { querySelectorAll: (selector) => (selector === 'button[aria-haspopup="menu"]' ? [button] : []) }
+  sandbox.document = {
+    body: {},
+    head: {},
+    getElementById: () => ({}),
+    querySelector: (selector) => (selector === '[data-conversation-session]' ? sessionNode : null),
+    querySelectorAll: (selector) => (selector === '[data-composer-seat]' ? [seat] : []),
+  }
+  sandbox.MutationObserver = class {
+    constructor(callback) { observerCallback = callback }
+    observe() {}
+    disconnect() {}
+  }
+  exports.apply({
+    slots: { inject(_name, build) { build() }, register() {} },
+    sessions: { subagentAddress: (id) => (id === 'child-1' ? { childSessionId: id } : undefined) },
+  })
+  assert(button.disabled === true, '子会话模型按钮未被锁定')
+  assert(mutations === 1, `disabled 被写入 ${mutations} 次，会持续触发 MutationObserver`)
+  observerCallback()
+  assert(mutations === 1, '重复运行仍写入了 disabled')
+})
+
 await test('apply() 在敌意上下文不抛（降级契约）', () => {
   const { exports } = loadBundle()
   // Exactly the activation precheck's renderer shape: declared services are
