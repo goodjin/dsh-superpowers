@@ -9,8 +9,8 @@
  *
  *   1. the factory registers under the PACKAGE NAME (the roster entry id) —
  *      any other id makes the browser refuse the whole module;
- *   2. the declared inject covers the model-catalog remote faces the subagent
- *      label reads — a face read without being declared throws at activation;
+ *   2. the declared inject no longer asks for the model catalog: the child
+ *      composer shows the official picker, and this bundle only locks it;
  *   3. apply() survives a HOSTILE context (every injected service method
  *      throws, no `process.stderr`) — the browser activation precheck's core
  *      degradation rule: a broken environment degrades the label, it never
@@ -91,25 +91,27 @@ await test('浏览器模块 id 自报为包名（名册契约）', () => {
   assert(normalized === pkg, `自报 id「${declared}」≠ 包名「${pkg}」——浏览器会拒绝加载整包`)
 })
 
-await test('inject 声明覆盖模型目录的两个 remote 面', () => {
+await test('inject 不再声明模型目录：子会话不再另读一份显示名', () => {
   const { exports } = loadBundle()
+  assert(Array.isArray(exports.inject), 'inject 不是数组')
   for (const face of ['remote', 'remote.session']) {
-    assert(Array.isArray(exports.inject) && exports.inject.includes(face),
-      `inject 缺「${face}」——读未声明面会当场抛，激活直接失败`)
+    assert(!exports.inject.includes(face), `inject 仍声明「${face}」，子会话标签已经不读目录`)
   }
+  assert(exports.inject.includes('sessions'), 'inject 缺 sessions：认不出子会话就锁不了按钮')
 })
 
-await test('显示名代码路径齐备（下拉 + 子代理标签）', () => {
-  for (const needle of ['loadModelNames', 'readProjectedRoute', 'providerName ?? option.provider', 'found.providerName} · ${found.modelName}']) {
+await test('显示名代码路径齐备（设置页下拉）', () => {
+  for (const needle of ['providerName ?? option.provider', 'data-spx-model-lock', 'installChildModelLock']) {
     assert(source.includes(needle), `client.js 缺关键片段：${needle}`)
   }
+  assert(!source.includes('conversation.input.left'), '仍在左边另画一份模型名')
   const hostSource = readFileSync(join(here, '..', 'lib', 'index.js'), 'utf8')
   for (const needle of ['providerName:', 'name: typeof model.name']) {
     assert(hostSource.includes(needle), `index.js 的 modelOptions 未带显示名：${needle}`)
   }
 })
 
-await test('apply() 在善意上下文注册两个插槽', () => {
+await test('apply() 只注册设置分区，不再占输入框左边', () => {
   const { exports } = loadBundle()
   const registered = []
   const ctx = {
@@ -123,7 +125,7 @@ await test('apply() 在善意上下文注册两个插槽', () => {
   }
   exports.apply(ctx)
   assert(registered.includes('settings.section'), '未注册设置分区插槽')
-  assert(registered.includes('conversation.input.left'), '未注册子代理模型标签插槽')
+  assert(!registered.includes('conversation.input.left'), '仍注册了左边的模型名')
 })
 
 await test('apply() 在敌意上下文不抛（降级契约）', () => {

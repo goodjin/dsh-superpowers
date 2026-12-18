@@ -178,8 +178,10 @@ schemastery 版本更老时，插件构造 `Config` 会抛，被 `index.js` 的 
 ### 会话的模型
 
 - 模型在**每个会话自己的 `modelSelection` 投影**上，从会话历史投影出来的持久值。
-  **子代理会话也有**——子会话的输入框没有模型位，就是因为官方那一行对子会话自己不开放，
-  不是因为模型没传下来。
+  **子代理会话也有。** 0.2 的官方模型位对子会话不开放；0.3（2026-12-18 对着桌面版
+  `dsh-client-ui-model-selection` 核对）对可续的子会话开放了选择按钮
+  （`address.mode === 'continuable'` 就算可选）。按钮能点，但模型是派出时定的，
+  改这一下不会换成别的模型。本插件不再在输入框左边另画一份名字，只把这个按钮禁用。
 - 投影值的形状是 **`{next: {provider, model}}`**，模型在 `next` 里面。
   **读最外层的 `model` 永远是空的。**（这个也踩过。）
 - 投影里存的是**线路 id**（如 `MiniMax-M3.1-Flash-Preview`），**不是显示名**。
@@ -189,12 +191,12 @@ schemastery 版本更老时，插件构造 `Config` 会抛，被 `index.js` 的 
 
 ### 模型显示名（2026-11-18 核对）
 
-- 浏览器侧查显示名的口子是**模型目录**：`ctx.remote.session.modelCatalog()`
-  （client 模块的 inject 里声明 `remote` 与 `remote.session` 两个面）。
-  返回 `{ok, value: {groups: [{id, name, models: [{id, name, …}]}]}}`，
+- 设置页下拉的显示名走主机侧 `modelOptions`（`/api/superpowers`），不在浏览器里
+  另读模型目录。2026-12-18 起浏览器半边不再 inject `remote` / `remote.session`：
+  子会话的模型名用官方选择按钮上的那份，左边不再画第二份。
+  官方目录本身的形状仍是 `{ok, value: {groups: [{id, name, models: [{id, name, …}]}]}}`，
   `group.id` 是 provider id、`group.name` 是 provider 显示名、
-  `model.id` 是线路 id、`model.name` 是显示名——官方模型选择器/options 的
-  文案就出自这里。
+  `model.id` 是线路 id、`model.name` 是显示名。
 - 主机侧同样的信息走 `llm`（或 `llmRouter`）注册表的 `listProviders()` /
   `listModels(providerId)`，条目形状同上。
 - 两条路都可能拿不到（旧版宿主没有这个面、目录加载失败）：**拿不到就回退
